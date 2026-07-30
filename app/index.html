@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VedaForge - Feature Engineering Toolkit</title>
+<script>
+(function(){try{var t=localStorage.getItem("vf-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+</script>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand">Veda<span class="lens">Forge</span></span>
+  <div class="ds-name" id="ds-name"></div>
+  <button class="btn primary" id="btn-open-top">Open a dataset</button>
+  <button class="btn" id="btn-export-csv" style="display:none">Export clean CSV</button>
+  <button class="btn" id="btn-export-recipe" style="display:none">Export recipe</button>
+  <button class="btn" id="btn-import-recipe" style="display:none">Import recipe</button>
+  <input type="file" id="recipe-input" accept=".json" style="display:none">
+  <button class="btn" id="btn-theme" title="Switch theme">Theme</button>
+  <input type="file" id="file-input" accept=".csv,.txt,.xlsx,.xls" style="display:none">
+</header>
+
+<div class="landing" id="landing">
+  <h1>Veda<span style="color:var(--accent)">Forge</span></h1>
+  <p class="tagline">The repair shop after the diagnosis. VedaProfile found the issues; here the data gets cleaned, features get selected, and everything you do is logged into a reusable recipe, with the statistical dials yours to turn.</p>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Open a dataset</h3>
+      <p>CSV or Excel. The real pandas and scikit-learn run inside your browser (WebAssembly); your file never leaves your machine.</p>
+      <button class="btn primary" id="btn-open">Choose a file</button>
+    </div>
+    <div class="card">
+      <h3>Continue the story</h3>
+      <p>The same synthetic Indian flights dataset VedaProfile diagnosed: MAR fare gaps, fog-delay outliers, a constant column, duplicates. Now repair it.</p>
+      <button class="btn" id="btn-demo">Load the flights demo</button>
+    </div>
+  </div>
+
+  <div class="privacy">
+    <strong>Real libraries, your machine.</strong> This app runs actual scikit-learn in the browser. The first visit downloads the runtime once (a loading screen explains it); after that it starts from cache. Missing value treatments follow the taxonomy of my paper "Methods of Missing Value Treatment and their effect on the Accuracy of Classification Models" (2018).
+  </div>
+</div>
+
+<div class="bench-grid" id="bench" style="display:none">
+  <main class="main">
+    <div class="overview" id="tiles"></div>
+    <div id="op-log" class="op-log"></div>
+
+    <div class="tabs section-tabs">
+      <button class="sec-btn active" data-section="clean">1 · Clean &amp; prepare</button>
+      <button class="sec-btn" data-section="select">2 · Select features</button>
+      <button class="sec-btn" data-section="extract">3 · Extract features</button>
+    </div>
+    <div class="tabs" id="tabs-clean">
+      <button class="tab-btn active" data-panel="rename">Rename columns</button>
+      <button class="tab-btn" data-panel="types">Type casting</button>
+      <button class="tab-btn" data-panel="missing">Missing values</button>
+      <button class="tab-btn" data-panel="outliers">Outliers</button>
+      <button class="tab-btn" data-panel="transform">Transformations</button>
+      <button class="tab-btn" data-panel="construct">Construction</button>
+      <button class="tab-btn" data-panel="rowscols">Drop rows / columns</button>
+    </div>
+    <div class="tabs" id="tabs-extract" style="display:none">
+      <button class="tab-btn" data-panel="pca">PCA</button>
+      <button class="tab-btn" data-panel="fa">Factor analysis</button>
+      <button class="tab-btn" data-panel="lda">LDA</button>
+    </div>
+    <div class="tabs" id="tabs-select" style="display:none">
+      <button class="tab-btn" data-panel="importance">Importance</button>
+      <button class="tab-btn" data-panel="filter">Filter methods</button>
+      <button class="tab-btn" data-panel="wrapper">Wrapper (RFE)</button>
+      <button class="tab-btn" data-panel="embedded">Embedded (Lasso)</button>
+      <button class="tab-btn" data-panel="vif">VIF board</button>
+    </div>
+
+    <div class="op-panel" id="panel-missing" style="display:none">
+      <div class="rel-section"><h5>Bulk treatment</h5>
+        <div class="rel-controls">All numeric gaps: <select id="mi-bulk-num-method"><option value="median">median</option><option value="mean">mean</option></select>
+          <button class="btn" id="mi-bulk-num">Impute all numeric</button>
+          <span style="width:14px"></span>All categorical gaps:
+          <button class="btn" id="mi-bulk-cat">Impute all with mode</button></div>
+        <div class="muted-note">One pass over every gappy column of the kind. The per-column tools below remain for columns that deserve individual judgment.</div>
+      </div>
+      <div class="rel-section"><h5>Ignoring and Discarding Data</h5>
+        <div class="rel-controls">Drop rows with missing values in <select id="mi-drop-col"></select>
+          <button class="btn" id="mi-drop-rows">Drop rows</button></div>
+        <div class="rel-controls">Drop columns missing more than <input type="number" id="mi-thresh" value="60" min="5" max="95" style="width:60px">%
+          <button class="btn" id="mi-drop-cols">Drop columns</button></div>
+        <div class="muted-note">Deletion is the only treatment allowed on the Y variable, and it happened automatically when Y was declared: imputing the answer column would corrupt every model trained on it.</div>
+      </div>
+      <div class="rel-section"><h5>Mean / Median / Mode Imputation</h5>
+        <div class="rel-controls"><select id="mi-col"></select>
+          <select id="mi-method"><option value="median">median</option><option value="mean">mean</option><option value="mode">mode</option><option value="constant">constant</option></select>
+          <input type="text" id="mi-const" placeholder="value" style="display:none;width:90px">
+          <button class="btn primary" id="mi-apply">Impute</button></div>
+        <div class="muted-note">Median is the safer default where the column is skewed (the mean has already been pulled by the tail). Mode is the option for categorical columns.</div>
+      </div>
+      <div class="rel-section"><h5>K-Nearest Neighbour as an Imputation Method</h5>
+        <div class="rel-controls">k = <input type="number" id="mi-k" value="5" min="1" max="50" style="width:60px">
+          weights <select id="mi-weights"><option>uniform</option><option>distance</option></select>
+          <button class="btn primary" id="mi-knn">Impute all numeric gaps</button></div>
+        <div class="muted-note">Each missing cell is estimated from the k most similar rows (similarity over the other numeric columns). Fills every numeric column's gaps in one pass; Y is excluded by the protection rule.</div>
+        <details class="fine"><summary>know more</summary><div class="muted-note">Think of the row with the gap as a person whose salary you do not know. KNN looks through all the complete rows and finds the k that resemble this one most across everything you DO know (their other columns). It then fills the gap with those neighbours' average, weighted toward the closest ones if you choose distance weighting. The honesty caveat: if the neighbours are not truly similar in the way that matters, the guess inherits their noise, and a very small k can hang the whole estimate on one odd neighbour.</div></details>
+      </div>
+      <div class="rel-section"><h5>Use of Prediction Models</h5>
+        <div class="rel-controls">rounds <input type="number" id="mi-maxiter" value="10" min="1" max="50" style="width:60px">
+          <button class="btn primary" id="mi-iter">Iterative (regression) imputation</button></div>
+        <div class="muted-note">Each gappy column is modeled as a regression on the others, round-robin, until stable (the MICE idea). Seeded, so the recipe replays identically.</div>
+        <details class="fine"><summary>know more</summary><div class="muted-note">Suppose three columns have holes: fare, delay, and load factor. The method first fills every hole with a crude guess (the column's average). Then it takes fare, temporarily erases the crude guesses there, and builds a small prediction model: given this row's delay, distance and load factor, what should its fare be? It fills fare's holes with those predictions, which now use the rest of the row instead of one blanket number. Then it does the same for delay, then load factor. That is one round. On the next round the predictors themselves are better guesses than before, so every estimate improves again; after a few rounds the numbers stop changing and it stops. Seeded means the small random choices inside are pinned to a number recorded in your recipe, so a replay next month reproduces exactly the same filled table.</div></details>
+      </div>
+    </div>
+
+    <div class="op-panel" id="panel-types" style="display:none">
+      <div class="rel-section"><h5>Type casting</h5>
+        <div class="rel-controls"><select id="tc-col"></select>
+          <button class="btn" id="tc-probe">Probe the problem</button>
+          <button class="btn primary" id="tc-cast" style="display:none">Cast to numeric</button></div>
+        <div class="muted-note">Columns that LOOK numeric but arrived as text ('8.90%', '36 months', '$1,200') block every numeric tool. The probe shows exactly which values are in the way and what the cast would turn them into; the cast then extracts the number from each value, and anything holding no number becomes missing. Casting is allowed on Y, with the standing rule applied: rows whose Y fails the cast are dropped, never imputed.</div>
+        <div id="tc-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-rename">
+      <div class="rel-section"><h5>Python-convention check</h5>
+        <div class="rel-controls"><button class="btn primary" id="rn-check">Check column names</button>
+          <button class="btn" id="rn-all" style="display:none">Rename all suggested</button></div>
+        <div class="muted-note">The convention checked is PEP 8 snake_case: lowercase letters, digits and underscores, nothing else. A name like Interest.Rate cannot even be written as df.Interest.Rate (pandas reads the dot as an attribute), and 'Loan Length' condemns you to bracket-and-quote gymnastics in every line of code that follows; interest_rate and loan_length just work.</div>
+        <div id="rn-out"></div>
+      </div>
+      <div class="rel-section"><h5>Rename one column</h5>
+        <div class="rel-controls"><select id="rn-col"></select>
+          to <input type="text" id="rn-new" placeholder="new name" style="width:170px">
+          <button class="btn primary" id="rn-apply">Rename</button></div>
+        <div class="muted-note">Any column, Y included: a rename changes the label, never the values, so the Y protection rule does not bite here. Every rename lands in the recipe, so a replay reproduces it.</div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-outliers" style="display:none">
+      <div class="rel-section"><h5>Bulk treatment (all numeric columns)</h5>
+        <div class="rel-controls">IQR fences, k = <select id="otb-k"><option>1.5</option><option>3</option></select>
+          <select id="otb-action"><option value="cap">cap (winsorize)</option><option value="drop">drop rows</option></select>
+          <button class="btn primary" id="otb-apply">Treat all numeric columns</button></div>
+        <div class="muted-note">One pass over every numeric column with its own fences. Capping treats each column independently; dropping removes the union of offending rows in a single sweep, because dropping column by column would move every later column's fences mid-operation.</div>
+      </div>
+      <div class="rel-section"><h5>Per-column treatment</h5>
+        <div class="rel-controls"><select id="ot-col"></select>
+          <select id="ot-method"><option value="iqr">IQR fences</option><option value="z">z-score</option><option value="percentile">percentile bounds</option></select>
+          <span id="ot-k-wrap">k = <select id="ot-k"><option>1.5</option><option>3</option></select></span>
+          <span id="ot-t-wrap" style="display:none">|z| &gt; <input type="number" id="ot-t" value="3" min="1" max="6" step="0.5" style="width:56px"></span>
+          <span id="ot-p-wrap" style="display:none">P<input type="number" id="ot-lo" value="1" min="0" max="20" style="width:52px"> to P<input type="number" id="ot-hi" value="99" min="80" max="100" style="width:56px"></span>
+          <select id="ot-action"><option value="cap">cap (winsorize)</option><option value="drop">drop rows</option></select>
+          <button class="btn primary" id="ot-apply">Apply</button></div>
+        <div class="muted-note" id="ot-explain"></div>
+        <div class="muted-note">Capping pulls extreme values back to the fence instead of losing the rows: the usual choice when the outliers are real but distorting. Dropping is for values you believe are errors. The fences shown in the result line come from the method you picked, so the choice is always on record in the recipe.</div>
+      </div>
+    </div>
+
+    <div class="op-panel" id="panel-transform" style="display:none">
+      <div class="rel-section"><h5>Transformations</h5>
+        <div class="rel-controls"><select id="tr-col"></select>
+          <select id="tr-kind"><option>log1p</option><option>log</option><option>sqrt</option><option>reciprocal</option><option>square</option><option>standardize</option><option>minmax</option><option>yeojohnson</option><option>boxcox</option></select>
+          <label><input type="checkbox" id="tr-replace" checked> replace the column (untick to add as a new one)</label>
+          <button class="btn primary" id="tr-apply">Apply</button></div>
+        <div class="muted-note">The result line reports skewness before and after, which is the test of whether the transformation earned its keep. Guards are honest: log refuses zeros and negatives, Box-Cox refuses non-positives (Yeo-Johnson is the one that tolerates them).</div>
+      </div>
+    </div>
+
+    <div class="op-panel" id="panel-construct" style="display:none">
+      <div class="rel-section"><h5>Binning</h5>
+        <div class="rel-controls"><select id="bin-col"></select>
+          <select id="bin-method"><option value="width">equal-width</option><option value="freq">equal-frequency</option></select>
+          <span id="bin-k-label">bins</span> <input type="number" id="bin-k" value="5" min="2" max="20" style="width:56px">
+          <input type="text" id="bin-labels" placeholder="optional labels, comma-separated" style="min-width:230px">
+          <button class="btn primary" id="bin-apply">Bin</button></div>
+        <div class="muted-note">Equal-width slices the RANGE into equal pieces; equal-frequency (qcut, where the number is q) slices the ROWS into equal piles. Leave labels empty to keep the interval names; the result line lists the bins so you can rename them on a second pass if you prefer.</div>
+      </div>
+      <div class="rel-section"><h5>Group rare categories</h5>
+        <div class="rel-controls"><select id="gr-col"></select>
+          <select id="gr-mode"><option value="top">keep top N</option><option value="share">keep levels above share %</option></select>
+          <input type="number" id="gr-n" value="5" min="1" max="30" style="width:60px">
+          into <input type="text" id="gr-other" value="Other" style="width:90px">
+          <button class="btn primary" id="gr-apply">Group</button></div>
+        <div class="muted-note">The way out for a categorical with too many levels (a Loan Purpose with 14 values, say): collapse the rare ones into a single bucket, THEN encode. Keep-top-N holds the N most frequent levels; the share rule holds every level above the percentage you set.</div>
+      </div>
+      <div class="rel-section"><h5>Encoding</h5>
+        <div class="rel-controls"><select id="enc-col"></select>
+          <select id="enc-method"><option value="onehot">one-hot</option><option value="label">label</option></select>
+          <span id="enc-cap-wrap">cap <input type="number" id="enc-cap" value="15" min="2" max="60" style="width:56px"></span>
+          <label><input type="checkbox" id="enc-replace"> replace the column (untick to add as a new one)</label>
+          <button class="btn primary" id="enc-apply">Encode</button></div>
+        <div id="enc-map" class="rel-controls" style="display:none"></div>
+        <div class="muted-note">One-hot avoids the artificial ordering that label codes impose; the cap guards against a high-cardinality column exploding the width.</div>
+      </div>
+      <div class="rel-section"><h5>Date parts</h5>
+        <div class="rel-controls"><select id="dp-col"></select>
+          <label><input type="checkbox" id="dp-dayfirst" checked> day-first for ambiguous dates</label>
+          <button class="btn primary" id="dp-apply">Extract year / month / weekday</button></div>
+      </div>
+    </div>
+
+    <div class="op-panel" id="panel-rowscols" style="display:none">
+      <div class="rel-section"><h5>Rows</h5>
+        <div class="rel-controls">keep <select id="rc-keep"><option value="first">first occurrence</option><option value="last">last occurrence</option></select>
+          <button class="btn primary" id="rc-dedup">Drop exact duplicate rows</button></div>
+      </div>
+      <div class="rel-section"><h5>Columns</h5>
+        <div class="rel-controls"><select id="dc-cols" multiple size="6" style="min-width:220px"></select>
+          <button class="btn" id="dc-apply">Drop selected columns</button></div>
+        <div class="muted-note">The usual first victims: the constant column and the identifier that VedaProfile flagged.</div>
+      </div>
+    </div>
+
+    <div class="op-panel" id="panel-importance" style="display:none">
+      <div class="rel-section"><h5>Feature importance: six lenses, one table</h5>
+        <div class="rel-controls"><button class="btn primary" id="imp-run">Compute importance</button></div>
+        <div class="muted-note">Correlation with Y, univariate F score, mutual information, random-forest impurity importance, permutation importance, and Lasso coefficient size, computed side by side with a rank under each and an average rank. The methods disagreeing is itself information: a feature the forest loves but Lasso zeroes is usually non-linear or redundant. Nothing is dropped from here; this table informs the decisions you make in the other panels.</div>
+        <div id="imp-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-filter" style="display:none">
+      <div class="rel-section"><h5>High-correlation pairs</h5>
+        <div class="rel-controls">|r| threshold <input type="number" id="fl-thresh" value="0.8" min="0.5" max="1" step="0.05" style="width:66px">
+          <button class="btn primary" id="fl-run">Find pairs</button></div>
+        <div class="muted-note">Two features carrying the same signal: keeping both adds redundancy and destabilizes coefficients. In supervised mode the suggestion drops the one that correlates weaker with Y.</div>
+        <div id="fl-pairs"></div>
+      </div>
+      <div class="rel-section"><h5>Low variation</h5>
+        <div class="muted-note">Features that barely move barely explain. Variance is shown on min-max scaled values so columns with different units compare fairly.</div>
+        <div id="fl-var"></div>
+      </div>
+      <div class="rel-section"><h5>Univariate SelectKBest</h5>
+        <div class="rel-controls">keep top <input type="number" id="sk-k" value="5" min="1" max="50" style="width:60px">
+          by <select id="sk-score"><option value="f">F score</option><option value="mi">mutual information</option></select>
+          <button class="btn primary" id="sk-run">Score</button></div>
+        <div id="sk-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-vif" style="display:none">
+      <div class="rel-section"><h5>VIF board: iterative multicollinearity elimination</h5>
+        <div class="rel-controls">threshold <select id="vif-thresh"><option>2</option><option selected>5</option><option>10</option></select>
+          or custom <input type="number" id="vif-custom" placeholder="e.g. 7" style="width:70px">
+          <button class="btn primary" id="vif-run">Compute VIF</button></div>
+        <div class="muted-note">VIF asks, for each feature: how well do the OTHER features already predict it? (VIF = 1 / (1 - R²) of that regression.) Drop the worst offender, recompute, repeat: the board reruns itself after every drop, exactly the loop you would run by hand, and every round lands in the recipe with its reason. Convention: VIF under 2 is clean, 5 is the common line, 10 is lenient.</div>
+        <div id="vif-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-wrapper" style="display:none">
+      <div class="rel-section"><h5>Recursive Feature Elimination</h5>
+        <div class="rel-controls">keep <input type="number" id="rfe-n" value="5" min="1" max="50" style="width:60px"> features
+          <button class="btn primary" id="rfe-run">Run RFE</button></div>
+        <div class="muted-note">A wrapper method from the Filter / Wrapper / Embedded taxonomy: fit the model on everything, drop the weakest coefficient, refit, repeat. Recursion matters because coefficients change every time a feature leaves; a one-shot ranking cannot see that. Estimator: linear regression for a numeric Y, logistic for classes, on standardized features.</div>
+        <div id="rfe-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-embedded" style="display:none">
+      <div class="rel-section"><h5>Lasso: selection by shrinkage</h5>
+        <div class="rel-controls">alpha <input type="number" id="lasso-alpha" placeholder="blank = CV best" style="width:110px">
+          <button class="btn primary" id="lasso-run">Fit Lasso</button></div>
+        <div class="muted-note">The L1 penalty shrinks coefficients toward zero and, unlike Ridge, pushes the weakest ones EXACTLY to zero: the model does the selecting while it fits, which is what embedded means. Raise alpha and watch more features die; the path plot shows every coefficient's journey.</div>
+        <div id="lasso-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-pca" style="display:none">
+      <div class="rel-section"><h5>Principal Component Analysis</h5>
+        <div class="rel-controls"><button class="btn" id="pca-probe">Probe (scree and loadings)</button>
+          components <input type="number" id="pca-n" value="2" min="1" max="30" style="width:60px">
+          <select id="pca-action"><option value="append">append PCs to the data</option><option value="replace">replace the numeric features</option></select>
+          <button class="btn primary" id="pca-apply">Extract</button></div>
+        <div class="muted-note">PCA rewrites the numeric features as uncorrelated components ordered by how much variance each captures, on standardized values. The scree table is the choosing tool: take components until the cumulative percentage satisfies you, and read the loadings to see what each component is made of. Especially useful before clustering, where fewer uncorrelated axes help distance measures behave. Extraction requires complete numeric features: treat missing values first.</div>
+        <div id="pca-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-fa" style="display:none">
+      <div class="rel-section"><h5>Factor Analysis</h5>
+        <div class="rel-controls">factors <input type="number" id="fa-n" value="2" min="1" max="20" style="width:60px">
+          <button class="btn" id="fa-probe">Probe loadings</button>
+          <select id="fa-action"><option value="append">append factor scores</option><option value="replace">replace the numeric features</option></select>
+          <button class="btn primary" id="fa-apply">Extract</button></div>
+        <div class="muted-note">FA asks a different question than PCA: not "which directions hold the most variance" but "which hidden factors would EXPLAIN why these features correlate". PCA components are recipes of the observed columns; factors are hypothesized causes behind them. Loadings above roughly 0.4 in size are the conventional reading of "this feature belongs to this factor".</div>
+        <div id="fa-out"></div>
+      </div>
+    </div>
+    <div class="op-panel" id="panel-lda" style="display:none">
+      <div class="rel-section"><h5>Linear Discriminant Analysis</h5>
+        <div class="rel-controls">discriminants <input type="number" id="lda-n" value="1" min="1" max="10" style="width:60px">
+          <button class="btn" id="lda-probe">Probe (what would be appended)</button>
+          <select id="lda-action"><option value="append">append discriminants</option><option value="replace">replace the numeric features</option></select>
+          <button class="btn primary" id="lda-apply">Extract</button></div>
+        <div class="muted-note">LDA is the supervised member of this family: it finds the directions that best SEPARATE the classes of Y, not the directions of most variance. It therefore needs a categorical Y, and can produce at most classes minus one discriminants. For a numeric Y or unlabeled data, PCA is the tool.</div>
+        <div id="lda-out"></div>
+      </div>
+    </div>
+    <div class="state-block">
+      <div class="state-head">Current state of the data</div>
+      <div class="muted-note">This block always shows the data as it stands NOW, after every recipe step. It is not the output of the operation above; the operation results appear in the panels and the action log.</div>
+      <h5>Columns</h5>
+      <div id="cols-body"></div>
+      <h5 style="margin-top:20px">Preview (first 8 rows)</h5>
+      <div id="preview-body" class="heat-scroll"></div>
+    </div>
+  </main>
+
+  <aside class="methods">
+    <h5>Recipe</h5>
+    <div class="muted-note" style="margin-bottom:10px">Every action lands here, in order, with its parameters. The recipe exports alongside the data: that is what makes this pipeline reproducible.</div>
+    <div id="recipe-body"></div>
+    <div class="rel-controls" style="margin-top:12px"><button class="btn" id="btn-undo" disabled>Undo last step</button></div>
+  </aside>
+</div>
+
+<div class="modal-mask" id="mode-dialog-mask">
+  <div class="modal" style="width:min(540px,94vw)">
+    <div class="modal-head"><span>How will this dataset be used?</span></div>
+    <label class="mode-opt"><input type="radio" name="vf-mode" value="unsupervised" checked> <strong>Unsupervised</strong> (no target: clustering, segmentation, exploration)</label>
+    <label class="mode-opt"><input type="radio" name="vf-mode" value="supervised"> <strong>Supervised</strong> (a Y variable will be predicted)</label>
+    <div id="mode-y-wrap" style="display:none;margin:10px 0 0 24px">Y variable: <select id="mode-y-select"></select>
+      <div class="muted-note">Y is protected from every operation, exported together with X, and rows where Y is missing are dropped now, because imputing the answer column is never honest.</div>
+    </div>
+    <div id="mode-note"></div>
+    <div class="rel-controls" style="margin-top:16px"><button class="btn primary" id="btn-mode-ok">Continue</button></div>
+  </div>
+</div>
+
+<div class="busy-overlay" id="busy-overlay">
+  <div class="boot-box">
+    <div class="spinner"></div>
+    <div id="busy-label"></div>
+    <div class="muted-note">Computed inside your browser; nothing is uploaded.</div>
+  </div>
+</div>
+
+<div class="boot-overlay" id="boot-overlay">
+  <div class="boot-box">
+    <div class="brand" style="font-size:1.4rem">Veda<span class="lens">Forge</span></div>
+    <div class="spinner"></div>
+    <div id="boot-status">Preparing...</div>
+    <div class="muted-note">VedaForge runs the real Python data stack (pandas, scikit-learn) inside your browser through WebAssembly. The first visit downloads it once; every later visit starts from cache. Your data never leaves this machine either way.</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="demo/demo-data.js"></script>
+<script src="js/bridge.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
