@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+project-plan.md
+Thumbs.db
+.DS_Store
+explainers/
